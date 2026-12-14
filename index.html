@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storm builder</title>
+<meta name="claude:search" content="A storm-building simulation: set the ocean temperature, humidity, warming and what lifts the air, then watch a bubble of air rise, expand, cool, reach its dew point, form a cloud, release latent heat and rain into a gauge, with a five-step explanation below. Dark navy weather-lab style for a chemistry class on water and energy in the atmosphere and extreme precipitation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;800&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1433;--bg2:#111d45;--ink:#eef1ff;--mute:#a9b3d9;--line:#26336b;--blue:#3b4fd8;--teal:#4fc1c6;--yel:#f7e463;--red:#e8452c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Red Hat Display",system-ui,sans-serif;font-weight:800;line-height:1.05;margin:0 0 10px}
+h1{font-size:clamp(32px,4.4vw,48px)}h2{font-size:clamp(24px,3vw,32px)}
+p{max-width:68ch;margin:0 0 12px}.mute{color:var(--mute)}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-inline:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+button{font:600 16px "Red Hat Text",sans-serif;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--bg2);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--teal)}button:focus-visible,input:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}button.go{background:var(--yel);color:#0b1433;border-color:var(--yel)}
+button[aria-pressed=true]{background:var(--teal);color:#0b1433;border-color:var(--teal)}
+input[type=range]{width:100%;height:40px;accent-color:var(--yel)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#lab{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(16px,3vw,32px);align-items:start}
+@media(max-width:860px){#lab{grid-template-columns:minmax(0,1fr)}}
+#sim{width:100%;height:clamp(420px,58vw,620px);display:block;border-radius:14px}
+.ctl label{display:flex;justify-content:space-between;color:var(--mute);font-size:15px;margin-top:10px}
+.ctl label b{color:var(--ink)}
+.grp{color:var(--mute);font-size:15px;margin:12px 0 6px}
+#read{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}
+#read div{background:var(--bg2);border-radius:10px;padding:8px 12px}
+#read b{display:block;transition:color .3s;font:800 24px/1.1 "Red Hat Display",sans-serif;white-space:nowrap}
+#read span{font-size:13px;color:var(--mute)}
+#status{font:700 18px "Red Hat Display",sans-serif;color:var(--yel);min-height:2.6em;margin:0}
+</style>
+<section class="band"><div class="wrap">
+  <h1>Storm builder</h1>
+  <p class="mute">Move the sliders to see the forecast, then press Rise. Watch a bubble of air climb, cool, form a cloud and rain. Warmer oceans load the air with more water vapor and make bigger storms.</p>
+  <div id="lab">
+    <canvas id="sim" aria-label="Side view of an air bubble rising from the ocean, forming a cloud and raining"></canvas>
+    <div class="ctl">
+      <label for="t0">Ocean temperature (before warming) <b id="t0v">26 °C</b></label>
+      <input type="range" id="t0" min="10" max="32" step="0.5" value="26">
+      <label for="rh">Humidity near the ocean <b id="rhv">80%</b></label>
+      <input type="range" id="rh" min="40" max="100" step="1" value="80">
+      <div class="grp">Climate warming added to the ocean</div>
+      <div class="row" id="warm">
+        <button data-w="0" aria-pressed="false">+0 °C</button><button data-w="1.3" aria-pressed="true">+1.3 today</button><button data-w="2" aria-pressed="false">+2 °C</button><button data-w="3" aria-pressed="false">+3 °C</button>
+      </div>
+      <div class="grp">What lifts the air</div>
+      <div class="row" id="lift">
+        <button data-l="sun" aria-pressed="true">Sun heating</button><button data-l="front" aria-pressed="false">Cold front</button>
+      </div>
+      <div class="grp">Playback</div>
+      <div class="row" id="mode"><button data-m="auto" aria-pressed="true">Play through</button><button data-m="step" aria-pressed="false">Pause at each step</button></div>
+      <div class="row" style="margin-top:14px"><button class="go" id="go">Rise</button><button id="next" disabled>Next step</button><button id="reset">Reset</button></div>
+      <div id="read">
+        <div><b id="r-z">0.0 km</b><span>Altitude</span></div>
+        <div><b id="r-t">—</b><span>Bubble temperature</span></div>
+        <div><b id="r-p">1013 hPa</b><span>Air pressure</span></div>
+        <div><b id="r-h">—</b><span>Relative humidity</span></div>
+        <div><b id="r-w">—</b><span>Water vapor in the bubble</span></div>
+        <div><b id="r-r">—</b><span>Rain (forecast before Rise)</span></div>
+      </div>
+      <p id="status">Ready. Press Rise.</p>
+    </div>
+  </div>
+</div></section>
+
+<style>
+#steps{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+@media(max-width:860px){#steps{grid-template-columns:minmax(0,1fr)}}
+#steps li{background:var(--bg2);border-radius:10px;padding:12px;border:2px solid transparent;transition:border-color .3s}
+#steps li.on{border-color:var(--yel)}
+#steps b{display:block;font-family:"Red Hat Display",sans-serif;margin-bottom:4px}
+#steps small{color:var(--mute);font-size:13px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,3vw,32px);align-items:start}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+#graph{width:100%;height:340px;display:block;background:var(--bg2);border-radius:12px}
+#cmp{font:800 clamp(30px,4vw,44px)/1 "Red Hat Display",sans-serif;color:var(--teal);margin:6px 0 8px}
+</style>
+<section class="band" style="background:var(--bg2)"><div class="wrap">
+  <h2>What's happening</h2>
+  <ol id="steps">
+    <li><b>Evaporation</b>Sunlight evaporates ocean water. Each gram absorbs about 2,450 J of latent heat.<br><small>Textbook p. 18, 20</small></li>
+    <li><b>Rise and cool</b>Warm air is less dense, so it rises. Pressure drops, the bubble expands and cools about 10 °C per km.<br><small>p. 19, 21, 22</small></li>
+    <li><b>Dew point</b>The bubble reaches 100% relative humidity. Water vapor condenses and a cloud forms.<br><small>p. 24</small></li>
+    <li><b>Latent heat</b>Condensing water releases its stored heat, which keeps the bubble warmer and rising higher.<br><small>p. 18, 25</small></li>
+    <li><b>Rain</b>The condensed water falls as precipitation. More vapor in means more rain out.<br><small>p. 25, 26</small></li>
+  </ol>
+</div></section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const C={ink:'#eef1ff',mute:'#a9b3d9',line:'#26336b',teal:'#4fc1c6',yel:'#f7e463',red:'#e8452c',blue:'#3b4fd8'};
+const es=t=>6.1094*Math.exp(17.625*t/(t+243.04));
+const ws=(t,p)=>622*es(t)/(p-es(t));
+const pres=z=>1013*Math.exp(-z/7.5);
+const ZMAX=15,TROP=11;
+const envT=(T,z)=>T-(z<1.2?9*z:10.8+6.5*(Math.min(z,TROP)-1.2));
+let warm=1.3,lift='sun',mode='auto';
+let prof=null,fore=null,phases=[],pi=-1,pt0=0,waiting=false,hold=0,idx=0,rainP=0,evapP=0,dewP=0;
+
+function run(T,RH,lf){
+  let z=0,t=T+1,w=RH/100*ws(T,1013),w0=w,lcl=null,out=[];const dz=.05;
+  while(z<=ZMAX){
+    const p=pres(z),s=ws(t,p);
+    out.push({z,t,p,w,rh:Math.min(100,w/s*100),cloud:lcl!==null});
+    if(t<envT(T,z)&&!(lf==='front'&&(lcl===null||z<3))&&z>0)break;
+    z+=dz;t-=9.8*dz;const p2=pres(z);
+    for(let k=0;k<6;k++){const ex=w-ws(t,p2);if(ex<=0)break;const c=ex*.5;w-=c;t+=2.49*c;if(lcl===null)lcl=z}
+  }
+  const iL=lcl===null?out.length-1:out.findIndex(q=>q.z>=lcl);
+  return{pts:out,lcl,iL,top:out[out.length-1].z,rain:w0-w,w0};
+}
+const temp=()=>+$('#t0').value+warm;
+
+/* canvas */
+function fit(cv){const w=cv.clientWidth,h=cv.clientHeight,d=devicePixelRatio||1;if(cv.width!==Math.round(w*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}const x=cv.getContext('2d');x.setTransform(d,0,0,d,0,0);return[x,w,h]}
+const mix=(a,b,f)=>a.map((v,i)=>Math.round(v+(b[i]-v)*f));
+const rnd=n=>Array.from({length:n},()=>({a:Math.random(),b:Math.random()*2-1,r:.6+Math.random()*.6,s:.6+Math.random()*.7,y:Math.random(),x:Math.random()}));
+const jit=Array.from({length:200},()=>Math.random()),drops=rnd(500),vap=rnd(140),drip=rnd(24);
+
+function arrow(x,x1,y1,x2,y2){x.beginPath();x.moveTo(x1,y1);x.lineTo(x2,y2);x.stroke();const a=Math.atan2(y2-y1,x2-x1);x.beginPath();x.moveTo(x2,y2);x.lineTo(x2-8*Math.cos(a-.5),y2-8*Math.sin(a-.5));x.lineTo(x2-8*Math.cos(a+.5),y2-8*Math.sin(a+.5));x.closePath();x.fill()}
+function wrapText(x,t,X,Y,maxW,lh){const words=t.split(' ');let line='',y=Y;for(const w of words){const test=line?line+' '+w:w;if(x.measureText(test).width>maxW&&line){x.fillText(line,X,y);line=w;y+=lh}else line=test}x.fillText(line,X,y);return y}
+
+const ph=()=>phases[pi]||'';
+function banner(){
+  const q=prof&&prof.pts[Math.min(idx,prof.pts.length-1)];
+  switch(ph()){
+    case'evap':return['Step 1 of 5 · Evaporation',`The ${temp().toFixed(1)} °C ocean evaporates water into the air. The bubble picks up ${(prof.w0*evapP).toFixed(1)} g of water vapor per kg of air, absorbing latent heat as it does.`];
+    case'rise':return['Step 2 of 5 · Rise, expand and cool',`Warm air is less dense, so the bubble rises. Pressure has dropped to ${Math.round(q.p)} hPa, so it expands and cools: now ${q.t.toFixed(1)} °C at ${q.z.toFixed(1)} km. Humidity is climbing: ${Math.round(q.rh)}%.`];
+    case'dew':return['Step 3 of 5 · Dew point reached',`At ${prof.lcl.toFixed(1)} km the bubble hits 100% relative humidity. It can't hold more vapor, so water condenses into droplets. A cloud forms.`];
+    case'latent':return['Step 4 of 5 · Latent heat powers the storm',`Condensing vapor releases the heat it absorbed. The bubble now cools only about ${Math.max(3,Math.round(slope()))} °C per km instead of 9.8, so it stays warmer than the air around it and the cloud towers to ${q.z.toFixed(1)} km.`];
+    case'rain':return['Step 5 of 5 · Rain',`The condensed water falls out: ${(prof.rain*rainP).toFixed(1)} g of rain per kg of air. Warmer ocean → more vapor → more rain.`];
+    case'dry':return['No cloud: the air is too dry',`The bubble cooled below the air around it at ${prof.top.toFixed(1)} km, before reaching its dew point. Raise the humidity or use a cold front.`];
+    case'done':return prof.lcl===null?['No cloud: the air is too dry','Raise the humidity, warm the ocean, or switch to a cold front.']:['Storm complete',`Cloud from ${prof.lcl.toFixed(1)} to ${prof.top.toFixed(1)} km, ${prof.rain.toFixed(1)} g/kg of rain. Change a slider to see a new forecast.`];
+    default:return['Forecast',fore.lcl===null?`At ${temp().toFixed(1)} °C and ${$('#rh').value}% humidity the air holds ${fore.w0.toFixed(1)} g/kg of vapor, but it's too dry to form a cloud with sun heating alone.`:`At ${temp().toFixed(1)} °C and ${$('#rh').value}% humidity the air holds ${fore.w0.toFixed(1)} g/kg of vapor. Expect a cloud from ${fore.lcl.toFixed(1)} to ${fore.top.toFixed(1)} km and about ${fore.rain.toFixed(1)} g/kg of rain. Press Rise.`];
+  }
+}
+function slope(){const a=prof.pts[prof.iL],b=prof.pts[Math.min(prof.pts.length-1,prof.iL+40)];return b.z>a.z?(a.t-b.t)/(b.z-a.z):6}
+
+function draw(now){
+  const[x,w,h]=fit($('#sim'));
+  const top0=h*.2,ground=h*.9,Y=z=>ground-Math.sqrt(Math.max(0,z)/ZMAX)*(ground-top0),L=46,gx=w-54,cx=L+(gx-L)*.45,T=temp();
+  const g=x.createLinearGradient(0,0,0,ground);g.addColorStop(0,'#070d24');g.addColorStop(1,'#22398f');x.fillStyle=g;x.fillRect(0,0,w,h);
+  x.font='13px "Red Hat Text",sans-serif';x.fillStyle=C.mute;x.strokeStyle='rgba(169,179,217,.18)';x.lineWidth=1;
+  for(const k of[1,2,4,6,9,12,15]){x.fillText(k+' km',6,Y(k)+4);x.beginPath();x.moveTo(L,Y(k));x.lineTo(gx-14,Y(k));x.stroke()}
+  x.font='12px "Red Hat Text",sans-serif';x.fillText('Height scale stretched near the ocean so the low clouds are visible',L+6,top0+14);x.font='13px "Red Hat Text",sans-serif';
+  x.setLineDash([6,6]);x.strokeStyle='rgba(247,228,99,.45)';x.beginPath();x.moveTo(L,Y(TROP));x.lineTo(gx-14,Y(TROP));x.stroke();x.setLineDash([]);
+  x.fillStyle=C.yel;x.fillText('Tropopause',L+6,Y(TROP)-6);
+  const P=prof||fore,live=!!prof,cur=live?prof.pts[Math.min(idx,prof.pts.length-1)]:null;
+  /* forecast ghost */
+  if(!live&&fore.lcl!==null){const wd=(gx-L)*.2;x.setLineDash([7,6]);x.strokeStyle='rgba(238,241,255,.55)';x.lineWidth=2;x.beginPath();x.roundRect(cx-wd,Y(fore.top),wd*2,Y(fore.lcl)-Y(fore.top),18);x.stroke();x.setLineDash([]);
+    x.textAlign='end';x.fillStyle=C.ink;x.font='700 13px "Red Hat Text",sans-serif';x.fillText('Forecast cloud top '+fore.top.toFixed(1)+' km',cx-wd-8,Y(fore.top)+14);x.fillStyle=C.yel;x.fillText('Forecast cloud base '+fore.lcl.toFixed(1)+' km',cx-wd-8,Y(fore.lcl)+4);x.textAlign='start'}
+  /* cloud */
+  if(live&&prof.lcl!==null&&cur.z>=prof.lcl){const topz=Math.min(cur.z,prof.top),span=Math.max(.2,topz-prof.lcl),yb=Y(prof.lcl),hpx=Math.max(18,yb-Y(topz)),W=gx-L,grow=Math.min(1,hpx/140),rn=ph()==='rain'||ph()==='done',tall=span>6;
+    const hw=W*(.13+.11*grow),R=Math.max(16,Math.min(44,hpx/4,hw*.5)),n=Math.max(1,Math.ceil((hpx-R)/(R*.95)));
+    x.save();x.beginPath();x.rect(0,0,w,yb+1);x.clip();x.beginPath();let c=0;
+    for(let k=0;k<n;k++){const f=n>1?k/(n-1):1,yy=yb-R*.75-f*Math.max(0,hpx-R*1.75),hk=Math.max(R*.3,hw*(1-.45*f*f)-R*.6),m=Math.max(1,Math.round(2*hk/(R*1.05)))+1;
+      for(let i=0;i<m;i++){const jt=jit[c++%jit.length],xx=m>1?cx-hk+2*hk*i/(m-1):cx,r=R*(k===n-1?1.08:.95)*(.9+.22*jt),dy=(jt-.5)*R*.25;x.moveTo(xx+r,yy+dy);x.arc(xx,yy+dy,r,0,7)}}
+    const cg=x.createLinearGradient(0,yb-hpx-R*.5,0,yb);cg.addColorStop(0,'#ffffff');cg.addColorStop(.6,rn?'#c9cdda':'#eef0f6');cg.addColorStop(1,rn?'#7d849a':'#c3c8d6');
+    x.fillStyle=cg;x.fill();x.restore();
+    if(ph()==='latent'){x.strokeStyle=C.red;x.lineWidth=2.5;x.fillStyle=C.red;x.font='700 14px "Red Hat Text",sans-serif';
+      for(let k=0;k<5;k++){const yy=Y(prof.lcl+span*((k+.5)/5)),xx=cx+(k%2?1:-1)*(gx-L)*.05,o=calm?0:(now/300+k)%1*14;x.beginPath();for(let j=0;j<4;j++){x.lineTo(xx+(j%2?5:-5),yy+10-j*7-o)}x.stroke()}
+      x.fillText('+ latent heat released',cx+(gx-L)*.3,Y(prof.lcl+span*.5))}}
+  /* rain */
+  if(live&&(ph()==='rain'||ph()==='done')&&prof.lcl!==null){const n=Math.min(drops.length,Math.round(prof.rain*16*rainP)),base=Y(prof.lcl)+4,wid=(gx-L)*.24;
+    x.strokeStyle=C.teal;x.lineCap='round';
+    for(let i=0;i<n;i++){const d=drops[i];if(!calm){d.y+=.018*d.s;if(d.y>1)d.y=0}const yy=base+(ground-base)*d.y,xx=cx+(d.x*2-1)*wid;x.globalAlpha=.8;x.lineWidth=1.3+d.s;x.beginPath();x.moveTo(xx,yy);x.lineTo(xx-2,yy+12*d.s);x.stroke()}x.globalAlpha=1}
+  /* ocean, colour shifts with temperature */
+  const f=Math.max(0,Math.min(1,(T-10)/25)),oc=mix([20,70,140],[30,140,150],f);
+  x.fillStyle=`rgb(${oc})`;x.fillRect(0,ground,w,h-ground);x.strokeStyle=C.teal;x.lineWidth=2;x.beginPath();
+  for(let i=0;i<=w;i+=8){const yy=ground+Math.sin(i/22+(calm?0:now/600))*3;i?x.lineTo(i,yy):x.moveTo(i,yy)}x.stroke();
+  x.fillStyle=C.ink;x.font='700 14px "Red Hat Text",sans-serif';x.fillText('Ocean '+T.toFixed(1)+' °C',L+6,ground+24);
+  /* evaporation particles: count follows water vapor */
+  const evapOn=!live||ph()==='evap';
+  if(evapOn){const n=Math.min(vap.length,Math.round(P.w0*3.5)),ht=(ground-Y(1.1));x.fillStyle='rgba(169,226,230,.8)';
+    for(let i=0;i<n;i++){const v=vap[i];if(!calm){v.y+=.006*v.s;if(v.y>1){v.y=0;v.x=Math.random()}}
+      const tgt=live?cx:L+(gx-L-14)*v.x,sx=L+(gx-L-14)*v.x,xx=live?sx+(cx-sx)*v.y:sx+Math.sin(v.y*8+i)*6,yy=ground-(live?(ground-(ground-22))*v.y:ht*v.y);
+      x.globalAlpha=live?1:1-v.y;x.beginPath();x.arc(xx,yy,2.2,0,7);x.fill()}x.globalAlpha=1;
+    if(!live){x.fillStyle='#a9e2e6';x.font='700 13px "Red Hat Text",sans-serif';x.fillText('Water vapor evaporating: '+fore.w0.toFixed(1)+' g/kg',L+150,ground+24)}}
+  /* bubble */
+  const q=live?cur:{z:0,t:T+1,p:1013};
+  const showB=!live||ph()==='evap'||ph()==='rise'||ph()==='dew'||ph()==='dry'||(ph()==='done'&&prof.lcl===null);
+  if(showB){const r=14*Math.cbrt(1013/q.p),cf=Math.max(0,Math.min(1,(32-q.t)/70)),c=mix([232,69,44],[79,193,198],cf),by=Y(q.z)-(q.z<.1?16:0);
+    x.fillStyle=`rgba(${c},.85)`;x.beginPath();x.arc(cx,by,r,0,7);x.fill();x.strokeStyle=C.ink;x.lineWidth=2;x.stroke();
+    x.fillStyle=C.ink;x.font='700 14px "Red Hat Text",sans-serif';x.fillText(q.t.toFixed(1)+' °C',cx+r+26,by+5);
+    if(ph()==='rise'){x.strokeStyle=C.yel;x.fillStyle=C.yel;x.lineWidth=2;arrow(x,cx-r-4,by,cx-r-20,by);arrow(x,cx+r+4,by,cx+r+20,by);arrow(x,cx,by+r+26,cx,by+r+6);
+      x.font='700 13px "Red Hat Text",sans-serif';x.fillText('expands',cx-r-80,by+5)}
+    if(ph()==='dew'){x.strokeStyle=`rgba(247,228,99,${1-dewP})`;x.lineWidth=3;x.beginPath();x.arc(cx,by,r+6+dewP*40,0,7);x.stroke();
+      x.fillStyle='#fff';for(const d of drip){const a=d.a*6.28+(calm?0:now/700),rr=r+8+d.s*20*dewP;x.beginPath();x.arc(cx+Math.cos(a)*rr,by+Math.sin(a)*rr,2.5,0,7);x.fill()}
+      x.fillStyle=C.yel;x.font='700 14px "Red Hat Text",sans-serif';x.fillText('100% humidity → droplets!',cx+r+26,by+24)}}
+  if(live&&prof.lcl!==null&&cur.z>=prof.lcl){x.fillStyle=C.yel;x.font='700 13px "Red Hat Text",sans-serif';x.fillText('Cloud base (dew point) '+prof.lcl.toFixed(1)+' km',L+6,Y(prof.lcl)+18)}
+  /* gauge */
+  const gt=Y(10),gb=ground-10,fill=live&&(ph()==='rain'||ph()==='done')?Math.min(1,prof.rain/35)*rainP:0;
+  x.strokeStyle=C.ink;x.lineWidth=2;x.strokeRect(gx,gt,26,gb-gt);x.fillStyle=C.teal;x.fillRect(gx+2,gb-(gb-gt-2)*fill,22,(gb-gt-2)*fill);
+  x.fillStyle=C.mute;x.font='12px "Red Hat Text",sans-serif';x.textAlign='center';x.fillText('Rain',gx+13,gt-22);x.fillText('g/kg',gx+13,gt-8);
+  for(const v of[0,10,20,30])x.fillText(v,gx-12,gb-(gb-gt)*v/35+4);
+  if(!live&&fore.rain>.05){const yy=gb-(gb-gt)*Math.min(1,fore.rain/35);x.setLineDash([4,3]);x.strokeStyle=C.yel;x.beginPath();x.moveTo(gx-4,yy);x.lineTo(gx+30,yy);x.stroke();x.setLineDash([]);x.fillStyle=C.yel;x.font='700 12px "Red Hat Text",sans-serif';x.fillText('≈'+fore.rain.toFixed(1),gx+13,yy-6)}
+  if(fill>0){x.fillStyle=C.ink;x.font='700 14px "Red Hat Text",sans-serif';x.fillText((prof.rain*rainP).toFixed(1),gx+13,gb-(gb-gt-2)*fill-8)}
+  x.textAlign='start';
+  /* banner */
+  const[tt,body]=banner();x.fillStyle='rgba(7,13,36,.82)';x.fillRect(0,0,w,top0-8);
+  x.fillStyle=C.yel;x.font='800 '+Math.max(17,Math.min(24,w/30))+'px "Red Hat Display",sans-serif';x.fillText(tt,16,30);
+  x.fillStyle=C.ink;x.font=Math.max(13,Math.min(16,w/48))+'px "Red Hat Text",sans-serif';wrapText(x,body,16,54,w-32,20);
+  if(waiting){x.fillStyle=C.teal;x.font='700 13px "Red Hat Text",sans-serif';x.textAlign='end';x.fillText('Press Next step ▸',w-14,30);x.textAlign='start'}
+  graph();
+}
+
+function graph(){
+  if(!$('#graph'))return;
+  const[x,w,h]=fit($('#graph')),m={l:46,r:14,t:14,b:38},X=t=>m.l+(t+70)/110*(w-m.l-m.r),Y=z=>h-m.b-z/ZMAX*(h-m.t-m.b);
+  x.clearRect(0,0,w,h);x.font='13px "Red Hat Text",sans-serif';x.fillStyle=C.mute;x.strokeStyle=C.line;x.lineWidth=1;
+  for(let z=0;z<=15;z+=3){x.beginPath();x.moveTo(m.l,Y(z));x.lineTo(w-m.r,Y(z));x.stroke();x.fillText(z,m.l-22,Y(z)+4)}
+  for(let t=-60;t<=40;t+=20)x.fillText(t,X(t)-8,h-m.b+18);
+  x.fillText('Temperature (°C)',w/2-50,h-4);x.save();x.translate(14,h/2+30);x.rotate(-Math.PI/2);x.fillText('Altitude (km)',0,0);x.restore();
+  const T=temp();x.setLineDash([6,5]);x.strokeStyle=C.mute;x.lineWidth=2;x.beginPath();
+  for(let z=0;z<=ZMAX;z+=.25){const t=envT(T,z);z?x.lineTo(X(t),Y(z)):x.moveTo(X(t),Y(z))}x.stroke();x.setLineDash([]);
+  const P=prof||fore,n=prof?Math.min(idx,prof.pts.length-1):fore.pts.length-1;
+  x.strokeStyle=prof?C.yel:'rgba(247,228,99,.45)';x.lineWidth=3;x.beginPath();
+  for(let i=0;i<=n;i++){const q=P.pts[i];i?x.lineTo(X(q.t),Y(q.z)):x.moveTo(X(q.t),Y(q.z))}x.stroke();
+  const q=P.pts[n];x.fillStyle=C.red;x.beginPath();x.arc(X(q.t),Y(q.z),6,0,7);x.fill();
+  if(P.lcl!==null&&q.z>=P.lcl){const b=P.pts[P.iL];x.fillStyle=C.teal;x.fillText('Cloud base',X(b.t)+10,Y(P.lcl)+4)}
+  if(!prof){x.fillStyle=C.mute;x.fillText('Faint line = forecast',m.l+8,m.t+14)}
+}
+
+const STEPS=['','evap','rise','dew','latent','rain'];
+function readout(){
+  const q=prof?prof.pts[Math.min(idx,prof.pts.length-1)]:null,P=prof||fore;
+  $('#r-z').textContent=(q?q.z:0).toFixed(1)+' km';$('#r-t').textContent=(q?q.t:temp()+1).toFixed(1)+' °C';
+  $('#r-p').textContent=Math.round(q?q.p:1013)+' hPa';$('#r-h').textContent=Math.round(q?q.rh:Math.min(100,fore.w0/ws(temp()+1,1013)*100))+'%';
+  $('#r-w').textContent=(q?(ph()==='evap'?P.w0*evapP:q.w):fore.w0).toFixed(1)+' g/kg';
+  $('#r-r').textContent=(prof?prof.rain*rainP:fore.rain).toFixed(1)+' g/kg';
+  $('#r-r').nextElementSibling.textContent=prof?'Rain so far':'Rain (forecast)';
+  const [tt,body]=banner();$('#status').textContent=tt;
+  const k=STEPS.indexOf(ph());document.querySelectorAll('#steps li').forEach((li,j)=>li.classList.toggle('on',j===k-1));
+}
+
+const DUR={evap:3000,dew:1800,rain:3500};
+function startPhase(i,now){pi=i;pt0=now;waiting=false;$('#next').disabled=true}
+function endPhase(now){
+  if(pi>=phases.length-1){phases[pi]==='rain'||phases[pi]==='dry'?(pi=phases.length,phases.push('done'),finish()):0;return}
+  if(mode==='step'){waiting=true;$('#next').disabled=false}else{hold=now+1100}
+}
+function loop(now){
+  if(prof&&!waiting){const p=ph(),el=now-pt0;
+    if(hold){if(now>=hold){hold=0;startPhase(pi+1,now)}}
+    else if(p==='evap'){evapP=calm?1:Math.min(1,el/DUR.evap);idx=0;if(evapP>=1)endPhase(now)}
+    else if(p==='rise'||p==='dry'){const n=prof.iL,dur=calm?1:Math.max(2600,n*40);idx=Math.min(n,Math.floor(el/dur*n));if(idx>=n)endPhase(now)}
+    else if(p==='dew'){dewP=calm?1:Math.min(1,el/DUR.dew);if(dewP>=1)endPhase(now)}
+    else if(p==='latent'){const a=prof.iL,b=prof.pts.length-1,dur=calm?1:Math.max(3000,(b-a)*25);idx=Math.min(b,a+Math.floor(el/dur*(b-a)));if(idx>=b)endPhase(now)}
+    else if(p==='rain'){rainP=calm?1:Math.min(1,el/DUR.rain);if(rainP>=1)endPhase(now)}}
+  readout();draw(now);requestAnimationFrame(loop);
+}
+$('#next').onclick=()=>{if(waiting){waiting=false;startPhase(pi+1,performance.now())}};
+
+function finish(){
+  if(!$('#cmp'))return;
+  const T=temp(),RH=+$('#rh').value;
+  if(warm>0){const b=run(T-warm,RH,lift),pct=b.rain>.05?(prof.rain/b.rain-1)*100:null;
+    $('#cmp').textContent=pct===null?(prof.rain>.05?'New storm':'—'):'+'+pct.toFixed(0)+'% rain';
+    $('#cmpt').textContent=pct===null?(prof.rain>.05?`Without the +${warm} °C of warming, this storm wouldn't rain at all.`:'No rain either way.'):`${prof.rain.toFixed(1)} g/kg with +${warm} °C of warming vs. ${b.rain.toFixed(1)} g/kg without it. That's about ${(pct/warm).toFixed(1)}% more rain per °C of warming.`}
+  else{$('#cmp').textContent='—';$('#cmpt').textContent='Pick a warming above +0 °C to compare.'}
+  const tb=$('#log tbody'),tr=document.createElement('tr');
+  [T.toFixed(1)+' °C',RH+'%',lift==='sun'?'Sun':'Front',prof.lcl===null?'None':prof.lcl.toFixed(1)+'–'+prof.top.toFixed(1)+' km',prof.rain.toFixed(1)+' g/kg'].forEach(v=>{const td=document.createElement('td');td.textContent=v;td.style.padding='6px 4px';td.style.borderTop='1px solid #26336b';tr.appendChild(td)});
+  tb.prepend(tr);while(tb.rows.length>8)tb.deleteRow(-1);
+}
+
+function forecast(){fore=run(temp(),+$('#rh').value,lift)}
+function reset(){prof=null;phases=[];pi=-1;waiting=false;hold=0;idx=0;rainP=0;evapP=0;dewP=0;$('#next').disabled=true;forecast()}
+$('#go').onclick=()=>{forecast();prof=fore;phases=prof.lcl===null?['evap','dry']:['evap','rise','dew','latent','rain'];idx=0;rainP=0;evapP=0;dewP=0;hold=0;startPhase(0,performance.now())};
+$('#reset').onclick=reset;
+if($('#clr'))$('#clr').onclick=()=>{$('#log tbody').innerHTML=''};
+const sync=()=>{$('#t0v').textContent=$('#t0').value+' °C';$('#rhv').textContent=$('#rh').value+'%';reset()};
+$('#t0').oninput=sync;$('#rh').oninput=sync;
+const pick=(sel,attr,set,re=true)=>document.querySelectorAll(sel+' button').forEach(b=>b.onclick=()=>{document.querySelectorAll(sel+' button').forEach(o=>o.setAttribute('aria-pressed',o===b));set(b.dataset[attr]);if(re)sync()});
+pick('#warm','w',v=>warm=+v);pick('#lift','l',v=>lift=v);pick('#mode','m',v=>mode=v,false);
+reset();requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
